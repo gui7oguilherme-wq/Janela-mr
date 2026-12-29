@@ -71,6 +71,16 @@ function ceu(){
   if(sky.material.map)sky.material.map.dispose();
   sky.material.map=s.t;sky.material.needsUpdate=true;
 }
+let pego=null;
+function alca(g,y){const h=botao('Arrastar',.8,.22,()=>{},g,0,y,'#1b7f5c');h.arrasta=g}
+function tamanho(){const a=mao.p[0],b=mao.p[9];return Math.hypot((a.x-b.x)*cam.aspect,a.y-b.y)||.1}
+function pegar(h){const g=h.arrasta;pego={g,y:h.position.y,d:g.position.length(),tam:tamanho()}}
+function arrastar(){
+  if(!mao||!pinca){pego=null;return}
+  const d=Math.max(1.3,Math.min(6,pego.d*pego.tam/tamanho()));
+  pego.g.position.copy(ray.ray.direction).multiplyScalar(d);
+  pego.g.lookAt(0,0,0);pego.g.translateY(-pego.y);
+}
 function fechar(j){
   clearInterval(j.timer);scene.remove(j);
   j.children.forEach(c=>{const i=botoes.indexOf(c);if(i>=0)botoes.splice(i,1)});
@@ -86,9 +96,30 @@ function abrir(tipo){
   if(tipo=='Cronômetro'){let t=0,on=false;v.up2('0 s');j.timer=setInterval(()=>{if(on)v.up2(++t+' s')},1000);botao('Iniciar / pausar',1.5,.25,()=>on=!on,j,0,-.57)}
   if(tipo=='Dado'){v.up2('Dado');botao('Jogar',1.5,.25,()=>v.up2('Saiu '+(1+Math.random()*6|0)),j,0,-.57)}
   botao('Fechar '+tipo.toLowerCase(),1.5,.22,()=>fechar(j),j,0,.55,'#a4243b');
+  alca(j,-.84);
   janelas[i]=j;scene.add(j);
 }
 let bola,video,fundo,maos,ultimo=-1,mao=null,pinca=false;
+const LIG=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+let esq,ossos=[],juntas=[];
+function esqueleto(tg,aspecto){
+  if(!esq){
+    esq=new THREE.Group();cam.add(esq);
+    const mat=new THREE.MeshBasicMaterial({color:0x050505,depthTest:false});
+    const cil=new THREE.CylinderGeometry(1,1,1,8),bol=new THREE.SphereGeometry(1,10,8);
+    const novo=g=>{const m=new THREE.Mesh(g,mat);m.renderOrder=8;esq.add(m);return m};
+    for(let i=0;i<LIG.length+2;i++)ossos.push(novo(cil));
+    for(let i=0;i<21;i++)juntas.push(novo(bol));
+  }
+  esq.visible=!!mao;if(!mao)return;
+  const P=mao.p.map(q=>new THREE.Vector3(q.x*tg*aspecto,q.y*tg,-1));
+  const tam=P[0].distanceTo(P[9]);
+  const por=(m,a,b,raio)=>{const d=b.clone().sub(a),n=d.length();m.position.copy(a).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(Y,d.normalize());m.scale.set(raio,n,raio)};
+  LIG.forEach(([a,b],i)=>por(ossos[i],P[a],P[b],tam*.055));
+  P.forEach((q,i)=>{juntas[i].position.copy(q);juntas[i].scale.setScalar(tam*(i?.085:.2))});
+  const braco=P[0].clone().sub(P[9]),lado=new THREE.Vector3(-braco.y,braco.x,0).multiplyScalar(.2);
+  [1,-1].forEach((k,i)=>por(ossos[LIG.length+i],P[0].clone().addScaledVector(lado,k),P[0].clone().addScaledVector(braco,2.2).addScaledVector(lado,k*1.5),tam*.07));
+}
 async function camera(){
   try{
     const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:640,height:480},audio:false});
@@ -114,7 +145,7 @@ function rastrear(aspecto){
   const d=(a,b)=>Math.hypot((p[a].x-p[b].x)*va,p[a].y-p[b].y);
   const razao=d(4,8)/d(0,9),antes=pinca;
   pinca=razao<(antes?.5:.3);
-  mao={x:(p[8].x-.5)*2/sx,y:(.5-p[8].y)*2/sy,clicou:pinca&&!antes};
+  mao={p:p.map(q=>({x:(q.x-.5)*2/sx,y:(.5-q.y)*2/sy})),x:(p[8].x-.5)*2/sx,y:(.5-p[8].y)*2/sy,clicou:pinca&&!antes};
 }
 function moverBola(){
   const a=base+(Math.random()-.5)*1.6;
@@ -144,6 +175,7 @@ function iniciar(vr){
   botao('Trocar cenário',.92,.28,()=>{if(!sky.visible){sky.visible=true;scene.background=null}else if(mapa==MAPAS.length-1&&fundo){sky.visible=false;scene.background=fundo;mapa=0;ceu()}else{mapa=(mapa+1)%MAPAS.length;ceu()}},menu,-.48,-.78);
   const bj=botao('Jogar alvos',.92,.28,jogo,menu,.48,-.78);placar={up2:bj.up2};
   botao('Centralizar menu',.92,.24,centrar,menu,0,-1.09);
+  alca(menu,-1.38);
   menu.position.z=-2.4;
   bola=new THREE.Mesh(new THREE.SphereGeometry(.18,24,16),new THREE.MeshBasicMaterial({color:0xff4d6d}));
   bola.visible=false;bola.acao=()=>{placar.up2('Parar ('+(++pontos)+' pontos)');moverBola()};scene.add(bola);botoes.push(bola);
@@ -157,7 +189,7 @@ function iniciar(vr){
 function medir(){R.setSize(innerWidth,innerHeight)}
 function centrar(){
   const d=new THREE.Vector3();cam.getWorldDirection(d);
-  base=Math.atan2(-d.x,-d.z);menu.rotation.y=base;
+  base=Math.atan2(-d.x,-d.z);menu.rotation.set(0,base,0);
   menu.position.set(-Math.sin(base)*2.4,0,-Math.cos(base)*2.4);
 }
 const q0=new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2),qs=new THREE.Quaternion(),qy=new THREE.Quaternion(),eu=new THREE.Euler(),Z=new THREE.Vector3(0,0,1),Y=new THREE.Vector3(0,1,0);
@@ -171,12 +203,14 @@ function quadro(t){
   cam.aspect=innerWidth/(estereo?2:1)/innerHeight;cam.updateProjectionMatrix();cam.updateMatrixWorld();
   rastrear(cam.aspect);
   const ponto=mao||{x:0,y:0},tg=Math.tan(cam.fov*Math.PI/360);
+  esqueleto(tg,cam.aspect);
   cam.mira.position.set(ponto.x*tg*cam.aspect,ponto.y*tg,-1);
   ray.setFromCamera(ponto,cam);
-  const h=ray.intersectObjects(botoes.filter(b=>b.visible))[0],m=h?h.object:null;
+  if(pego)arrastar();
+  const h=pego?null:ray.intersectObjects(botoes.filter(b=>b.visible))[0],m=h?h.object:null;
   if(m!==alvo){if(alvo)alvo.scale.setScalar(1);alvo=m;desde=t;feito=false}
   cam.mira.scale.setScalar(mao?(pinca?.7:1.8):alvo&&!feito?1+(t-desde)/600:1);
-  if(alvo){alvo.scale.setScalar(1.08);if(mao&&mao.clicou){mao.clicou=false;alvo.acao()}if(!mao&&!feito&&t-desde>1100){feito=true;alvo.acao()}}
+  if(alvo){alvo.scale.setScalar(1.08);if(mao&&mao.clicou){mao.clicou=false;if(alvo.arrasta)pegar(alvo);else alvo.acao()}if(!mao&&!feito&&t-desde>1100){feito=true;alvo.acao()}}
   const W=innerWidth,H=innerHeight,n=estereo?2:1;
   R.setScissorTest(true);
   for(let k=0;k<n;k++){
