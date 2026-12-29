@@ -20,7 +20,6 @@ canvas{position:fixed;left:0;top:0;touch-action:none;display:none}
 <main id="ini">
 <h1>Janela MR</h1>
 <p>Vire o celular na horizontal, toque em começar e encaixe no VR Box. Permita a câmera. Aponte com o indicador e junte o polegar nele (pinça) para clicar. Sem a mão na câmera, olhe para o botão por 1 segundo.</p>
-<p>Se a tela não acompanhar a cabeça, arraste o dedo para olhar em volta.</p>
 <button id="vr">Começar no VR Box</button>
 <button id="mono">Testar em tela única</button>
 <p id="erro"></p>
@@ -38,11 +37,12 @@ function tela(w,h,desenha){
   const up=(...a)=>{g.clearRect(0,0,w,h);desenha(g,...a);t.needsUpdate=true};
   up();return{t,up};
 }
-const ICONES=[['Relógio','relogio'],['Cronômetro','crono'],['Dado','dado'],['cenário','foto'],['Jogos','controle'],['Centralizar','alvo'],['Fechar','x'],['Sair','x'],['Arrastar','mover'],['Feche a mão','punho'],['de novo','voltar'],['Iniciar','play'],['Baixar','baixar'],[': Jogar','play'],['Jogar','dado']];
+const ICONES=[['Ajustes','ajustes'],['Controle VR','controle'],['Cenário','foto'],['Relógio','relogio'],['Cronômetro','crono'],['Dado','dado'],['cenário','foto'],['Jogos','controle'],['Centralizar','alvo'],['Fechar','x'],['Sair','x'],['Arrastar','mover'],['Feche a mão','punho'],['de novo','voltar'],['Iniciar','play'],['Baixar','baixar'],[': Jogar','play'],['Jogar','dado']];
 function icone(g,tipo,x,y,r){
   g.save();g.translate(x,y);g.scale(r/50,r/50);g.strokeStyle=g.fillStyle='#fff';g.lineWidth=9;g.lineCap=g.lineJoin='round';
   const L=(...p)=>{g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()};
   const C=(cx,cy,raio,cheio)=>{g.beginPath();g.arc(cx,cy,raio,0,7);cheio?g.fill():g.stroke()};
+  if(tipo=='ajustes'){C(0,0,24);C(0,0,8,1);for(let a=0;a<8;a++){const c=Math.cos(a*.785),d=Math.sin(a*.785);L(c*28,d*28,c*42,d*42)}}
   if(tipo=='relogio'){C(0,0,42);L(0,-24,0,0,18,10)}
   if(tipo=='crono'){C(0,6,38);L(0,6,0,-16);L(-12,-46,12,-46);L(0,-46,0,-32)}
   if(tipo=='dado'){g.strokeRect(-38,-38,76,76);[[-18,-18],[0,0],[18,18],[18,-18],[-18,18]].forEach(p=>C(p[0],p[1],7,1))}
@@ -113,6 +113,7 @@ function alca(g,y){const h=botao('Arrastar',1,.28,()=>{},g,0,y,'#1b7f5c');h.arra
 function tamanho(){const a=mao.p[0],b=mao.p[9];return Math.hypot((a.x-b.x)*cam.aspect,a.y-b.y)||.1}
 function pegar(h){const g=h.arrasta;pego={g,h,y:h.position.y,d:g.position.length(),tam:tamanho()};h.up2('Feche a mão')}
 function arrastar(){
+  if(pego.ctrl){pego.g.position.copy(ray.ray.direction).multiplyScalar(pego.d);pego.g.lookAt(0,0,0);pego.g.translateY(-pego.y);return}
   if(!mao)return;
   if(mao.punho){pego.h.up2('Arrastar');pego=null;soltou=performance.now();return}
   if(!mao.indicador)return;
@@ -207,6 +208,44 @@ function miniCamera(tg,aspecto){
   const w=Math.min(.45,tg*aspecto*.65),h=w*video.videoHeight/video.videoWidth;
   mini.scale.set(w,h,1);mini.position.set(tg*aspecto*.8-w/2,-tg*.82+h/2,-1);
 }
+const ctl={on:false,x:0,y:0,t:-1e9,ant:false};
+try{ctl.on=localStorage.getItem('controle')==='1'}catch(e){}
+function mover(dx,dy){ctl.x=Math.max(-.95,Math.min(.95,ctl.x+dx));ctl.y=Math.max(-.95,Math.min(.95,ctl.y+dy));ctl.t=performance.now()}
+function distancia(v){if(pego&&pego.ctrl)pego.d=Math.max(1.3,Math.min(6,pego.d+v));ctl.t=performance.now()}
+function clicar(){
+  ctl.t=performance.now();
+  if(pego){pego.h.up2('Arrastar');pego=null;soltou=performance.now();return}
+  if(!alvo)return;
+  if(alvo.arrasta){const g=alvo.arrasta;pego={g,h:alvo,y:alvo.position.y,d:g.position.length(),ctrl:true};alvo.up2('Clique p/ soltar')}
+  else alvo.acao();
+}
+function lerControle(){
+  if(!ctl.on)return;
+  const p=[...(navigator.getGamepads?navigator.getGamepads():[])].find(q=>q);if(!p)return;
+  const b=i=>!!(p.buttons[i]&&p.buttons[i].pressed),eixo=i=>Math.abs(p.axes[i]||0)>.25?p.axes[i]:0;
+  const dx=eixo(0)+(b(15)?1:0)-(b(14)?1:0),dy=eixo(1)+(b(13)?1:0)-(b(12)?1:0);
+  if(dx||dy)mover(dx*.035,-dy*.035);
+  if(b(4)||b(6))distancia(-.06);if(b(5)||b(7))distancia(.06);
+  const a=b(0)||b(1)||b(2)||b(3);if(a&&!ctl.ant)clicar();ctl.ant=a;
+}
+addEventListener('keydown',e=>{
+  if(!ctl.on||!R)return;
+  const d={ArrowLeft:[-.07,0],ArrowRight:[.07,0],ArrowUp:[0,.07],ArrowDown:[0,-.07]}[e.key];
+  if(d)mover(...d);else if(e.key==='Enter'||e.key===' '){if(!e.repeat)clicar()}else if(e.key==='PageUp')distancia(.2);else if(e.key==='PageDown')distancia(-.2);else return;
+  e.preventDefault();
+});
+addEventListener('pointermove',e=>{if(ctl.on&&R&&e.pointerType==='mouse')mover(e.movementX*.004,-e.movementY*.004)});
+addEventListener('wheel',e=>{if(ctl.on)distancia(e.deltaY>0?-.2:.2)});
+let ajustes=null;
+function fecharAjustes(){remover(ajustes);ajustes=null}
+function abrirAjustes(){
+  if(ajustes){fecharAjustes();return}
+  if(lib){remover(lib);lib=null}
+  sair();ajustes=painel('Ajustes',-.62);
+  const texto=()=>'Controle VR Box: '+(ctl.on?'ligado':'desligado');
+  const liga=botao(texto(),1.5,.28,()=>{ctl.on=!ctl.on;try{localStorage.setItem('controle',ctl.on?'1':'0')}catch(e){}liga.up2(texto())},ajustes,0,.04);
+  botao('Fechar ajustes',1.5,.22,fecharAjustes,ajustes,0,-.29,'#a4243b');
+}
 function rastrear(aspecto){
   if(!video||!video.videoWidth)return;
   const va=video.videoWidth/video.videoHeight,sx=Math.min(1,aspecto/va),sy=Math.min(1,va/aspecto);
@@ -251,6 +290,7 @@ function painel(titulo,base_y){
 function sair(){remover(jg);jg=null}
 function abrirJogos(){
   if(lib){remover(lib);lib=null;return}
+  fecharAjustes();
   sair();lib=painel('Jogos',-.54);
   JOGOS.forEach((j,n)=>{
     j.botao=botao(rotulo(j),1.5,.26,()=>{
@@ -310,17 +350,15 @@ function iniciar(vr){
   const mira=new THREE.Mesh(new THREE.RingGeometry(.008,.013,24),new THREE.MeshBasicMaterial({color:0xffd166,depthTest:false,transparent:true}));
   mira.position.z=-1;mira.renderOrder=9;cam.add(mira);cam.mira=mira;
   menu=new THREE.Group();scene.add(menu);
-  ['Relógio','Cronômetro','Dado'].forEach((n,k)=>botao(n,.6,.28,()=>abrir(n),menu,(k-1)*.64,-.45));
-  botao('Trocar cenário',.92,.28,()=>{if(!sky.visible){sky.visible=true;scene.background=null}else if(mapa==MAPAS.length-1&&fundo){sky.visible=false;scene.background=fundo;mapa=0;ceu()}else{mapa=(mapa+1)%MAPAS.length;ceu()}},menu,-.48,-.78);
-  botao('Jogos',.92,.28,abrirJogos,menu,.48,-.78);
-  botao('Centralizar menu',.92,.24,centrar,menu,0,-1.09);
-  alca(menu,-1.38);
+  const fundoMenu=placa('',1.62,1.5,'#101a33');fundoMenu.position.set(0,-.76,-.005);fundoMenu.renderOrder=-1;menu.add(fundoMenu);
+  const titulo=placa('Janela MR',1.5,.2,'#3a2a7a');titulo.position.set(0,-.15,0);menu.add(titulo);
+  [['Relógio',()=>abrir('Relógio'),'#2563eb'],['Cronômetro',()=>abrir('Cronômetro'),'#7c3aed'],['Dado',()=>abrir('Dado'),'#db2777'],
+   ['Cenário',()=>{if(!sky.visible){sky.visible=true;scene.background=null}else if(mapa==MAPAS.length-1&&fundo){sky.visible=false;scene.background=fundo;mapa=0;ceu()}else{mapa=(mapa+1)%MAPAS.length;ceu()}},'#0d9488'],['Jogos',abrirJogos,'#d97706'],['Ajustes',abrirAjustes,'#475569']]
+  .forEach((b,n)=>botao(b[0],.46,.42,b[1],menu,(n%3-1)*.5,-.5-(n/3|0)*.46,b[2]));
+  botao('Centralizar menu',1.46,.22,centrar,menu,0,-1.31);
+  alca(menu,-1.62);
   menu.position.z=-2.4;
-  let px,py,mov=0;const el=R.domElement;
-  el.onpointerdown=e=>{arr=true;px=e.clientX;py=e.clientY;mov=0};
-  el.onpointermove=e=>{if(!arr)return;const dx=e.clientX-px,dy=e.clientY-py;yaw+=dx*.005;pitch=Math.max(-1.4,Math.min(1.4,pitch+dy*.005));mov+=Math.abs(dx)+Math.abs(dy);px=e.clientX;py=e.clientY};
-  el.onpointerup=()=>{arr=false;if(mov<8&&alvo)alvo.acao()};
-  el.onpointercancel=()=>arr=false;
+  R.domElement.onclick=()=>{if(ctl.on)clicar();else if(alvo&&!alvo.arrasta)alvo.acao()};
   addEventListener('resize',medir);camera();medir();R.setAnimationLoop(quadro);
 }
 function medir(){R.setSize(innerWidth,innerHeight)}
@@ -341,7 +379,9 @@ function quadro(t){
   }else cam.rotation.set(pitch,yaw,0);
   cam.aspect=innerWidth/(estereo?2:1)/innerHeight;cam.updateProjectionMatrix();cam.updateMatrixWorld();
   rastrear(cam.aspect);
-  const ponto=mao||{x:0,y:0},tg=Math.tan(cam.fov*Math.PI/360);
+  lerControle();
+  const comCtl=ctl.on&&(performance.now()-ctl.t<8000||(pego&&pego.ctrl));
+  const ponto=comCtl?ctl:mao||{x:0,y:0},tg=Math.tan(cam.fov*Math.PI/360);
   esqueleto(tg,cam.aspect);
   miniCamera(tg,cam.aspect);
   cam.mira.position.set(ponto.x*tg*cam.aspect,ponto.y*tg,-1);
@@ -351,7 +391,7 @@ function quadro(t){
   if(m!==alvo){if(alvo)alvo.scale.setScalar(1);alvo=m;desde=t;feito=false}
   cam.mira.scale.setScalar(mao?(pinca?.7:1.8):alvo&&!feito?1+(t-desde)/600:1);
   if(alvo){alvo.scale.setScalar(1.08);if(mao&&mao.clicou){mao.clicou=false;if(!alvo.arrasta)alvo.acao()}
-    if(alvo.arrasta&&mao&&mao.indicador&&t-desde>300&&performance.now()-soltou>1500)pegar(alvo);if(!mao&&!feito&&t-desde>1100){feito=true;alvo.acao()}}
+    if(!comCtl&&!pego&&alvo.arrasta&&mao&&mao.indicador&&t-desde>300&&performance.now()-soltou>1500)pegar(alvo);if(!mao&&!ctl.on&&!feito&&t-desde>1100){feito=true;alvo.acao()}}
   const W=innerWidth,H=innerHeight,n=estereo?2:1;
   R.setScissorTest(true);
   for(let k=0;k<n;k++){
