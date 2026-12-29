@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Janela MR</title>
+<meta name="claude:search" content="App de realidade virtual para VR Box no navegador do celular. Tem cenários 360°, janelas flutuantes de relógio, cronômetro e dado, e um minijogo de alvos, tudo selecionado com o olhar.">
+<style>
+:root{color-scheme:light;--bg:#e8eef7;--fg:#14213d;--ac:#2546c9;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14213d;--fg:#e8eef7;--ac:#ffd166;--on:#14213d}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,sans-serif}
+#ini{max-width:30rem;margin:auto;padding:calc(2rem + env(safe-area-inset-top)) 1.5rem}
+h1{font-size:2.4rem;margin:0 0 .5rem}
+button{font:inherit;font-weight:700;background:var(--ac);color:var(--on);border:0;border-radius:2rem;padding:.8rem 1.6rem;width:100%;margin-top:.6rem}
+canvas{position:fixed;left:0;top:0;touch-action:none;display:none}
+</style>
+</head>
+<body>
+<main id="ini">
+<h1>Janela MR</h1>
+<p>Vire o celular na horizontal, toque em começar e encaixe no VR Box. Permita a câmera. Aponte com o indicador e junte o polegar nele (pinça) para clicar. Sem a mão na câmera, olhe para o botão por 1 segundo.</p>
+<p>Se a tela não acompanhar a cabeça, arraste o dedo para olhar em volta.</p>
+<button id="vr">Começar no VR Box</button>
+<button id="mono">Testar em tela única</button>
+<p id="erro"></p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let R,scene,cam,sky,estereo=true,mapa=0,yaw=0,pitch=0,base=0,sensor=null,arr=null,alvo=null,desde=0,feito=false,pontos=0,placar;
+const botoes=[],janelas=[],ray=window.THREE?new THREE.Raycaster():null;
+
+function tela(w,h,desenha){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'),t=new THREE.CanvasTexture(c);
+  t.minFilter=THREE.LinearFilter;
+  const up=(...a)=>{g.clearRect(0,0,w,h);desenha(g,...a);t.needsUpdate=true};
+  up();return{t,up};
+}
+function placa(txt,w,h,cor='#14213d'){
+  const s=tela(512,Math.round(512*h/w),(g,v=txt)=>{
+    g.fillStyle=cor;g.fillRect(0,0,512,512);
+    g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';
+    g.font='bold 64px system-ui';g.fillText(v,256,g.canvas.height/2,480);
+  });
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:s.t}));
+  m.up2=s.up;return m;
+}
+function botao(txt,w,h,acao,pai,x,y,cor){
+  const m=placa(txt,w,h,cor||'#2546c9');
+  m.position.set(x,y,.01);m.acao=acao;pai.add(m);botoes.push(m);return m;
+}
+const MAPAS=[
+  ['#02030f','#1b1f4a','#0a0a18','estrelas'],
+  ['#3b8fe0','#cfeaff','#e3c78f','sol'],
+  ['#2b1a52','#ff8a5c','#181426','predios'],
+  ['#bfe3ff','#f4fbff','#3f7d4a','montes']
+];
+function ceu(){
+  const [a,b,chao,tipo]=MAPAS[mapa];
+  const s=tela(2048,1024,g=>{
+    const d=g.createLinearGradient(0,0,0,512);d.addColorStop(0,a);d.addColorStop(1,b);
+    g.fillStyle=d;g.fillRect(0,0,2048,512);g.fillStyle=chao;g.fillRect(0,512,2048,512);
+    g.fillStyle='#fff';
+    if(tipo=='estrelas')for(let i=0;i<700;i++)g.fillRect(Math.random()*2048,Math.random()*1024,2,2);
+    if(tipo=='sol'){g.beginPath();g.arc(1500,300,50,0,7);g.fill();g.fillStyle='#1f7fb5';g.fillRect(0,512,2048,90)}
+    if(tipo=='predios')for(let x=0;x<2048;x+=64){const h=50+Math.random()*170;g.fillStyle=chao;g.fillRect(x,512-h,52,h);g.fillStyle='#ffd166';for(let y=520-h;y<500;y+=22)if(Math.random()>.4)g.fillRect(x+10,y,8,10)}
+    if(tipo=='montes'){g.fillStyle='#5f9467';for(let x=0;x<=2048;x+=256){g.beginPath();g.arc(x,610,190,Math.PI,0);g.fill()}}
+  });
+  if(sky.material.map)sky.material.map.dispose();
+  sky.material.map=s.t;sky.material.needsUpdate=true;
+}
+function fechar(j){
+  clearInterval(j.timer);scene.remove(j);
+  j.children.forEach(c=>{const i=botoes.indexOf(c);if(i>=0)botoes.splice(i,1)});
+  janelas[janelas.indexOf(j)]=null;
+}
+function abrir(tipo){
+  let i=0;while(janelas[i])i++;
+  if(i>=6)return;
+  const j=new THREE.Group(),ang=[-.75,.75,-1.5,1.5,-2.25,2.25][i]+base;
+  j.position.set(-Math.sin(ang)*3,.1,-Math.cos(ang)*3);j.rotation.y=ang;
+  const v=placa('',1.5,.8);j.add(v);
+  if(tipo=='Relógio'){const f=()=>v.up2(new Date().toLocaleTimeString('pt-BR'));f();j.timer=setInterval(f,1000)}
+  if(tipo=='Cronômetro'){let t=0,on=false;v.up2('0 s');j.timer=setInterval(()=>{if(on)v.up2(++t+' s')},1000);botao('Iniciar / pausar',1.5,.25,()=>on=!on,j,0,-.57)}
+  if(tipo=='Dado'){v.up2('Dado');botao('Jogar',1.5,.25,()=>v.up2('Saiu '+(1+Math.random()*6|0)),j,0,-.57)}
+  botao('Fechar '+tipo.toLowerCase(),1.5,.22,()=>fechar(j),j,0,.55,'#a4243b');
+  janelas[i]=j;scene.add(j);
+}
+let bola,video,fundo,maos,ultimo=-1,mao=null,pinca=false;
+async function camera(){
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:640,height:480},audio:false});
+    video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=st;await video.play();
+    fundo=new THREE.VideoTexture(video);fundo.minFilter=THREE.LinearFilter;scene.background=fundo;sky.visible=false;
+  }catch(e){avisar('Sem câmera');return}
+  try{
+    const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const v=await import(base+'/vision_bundle.mjs');
+    const f=await v.FilesetResolver.forVisionTasks(base+'/wasm');
+    maos=await v.HandLandmarker.createFromOptions(f,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},runningMode:'VIDEO',numHands:1});
+  }catch(e){avisar('Hand tracking não carregou')}
+}
+function avisar(txt){const a=placa(txt,1.4,.22,'#a4243b');a.position.set(0,.45,-2);cam.add(a);setTimeout(()=>cam.remove(a),5000)}
+function rastrear(aspecto){
+  if(!video||!video.videoWidth)return;
+  const va=video.videoWidth/video.videoHeight,sx=Math.min(1,aspecto/va),sy=Math.min(1,va/aspecto);
+  fundo.repeat.set(sx,sy);fundo.offset.set((1-sx)/2,(1-sy)/2);
+  if(!maos||video.currentTime===ultimo)return;
+  ultimo=video.currentTime;
+  const p=maos.detectForVideo(video,performance.now()).landmarks[0];
+  if(!p){mao=null;pinca=false;return}
+  const d=(a,b)=>Math.hypot((p[a].x-p[b].x)*va,p[a].y-p[b].y);
+  const razao=d(4,8)/d(0,9),antes=pinca;
+  pinca=razao<(antes?.5:.3);
+  mao={x:(p[8].x-.5)*2/sx,y:(.5-p[8].y)*2/sy,clicou:pinca&&!antes};
+}
+function moverBola(){
+  const a=base+(Math.random()-.5)*1.6;
+  bola.position.set(-Math.sin(a)*2.8,.7+Math.random()*.6,-Math.cos(a)*2.8);
+}
+function jogo(){
+  if(bola.visible){bola.visible=false;placar.up2('Jogar alvos');return}
+  pontos=0;bola.visible=true;moverBola();placar.up2('Parar (0 pontos)');
+}
+let menu;
+function iniciar(vr){
+  if(!window.THREE){$('erro').textContent='Não foi possível carregar o 3D. Confira a internet e recarregue.';return}
+  estereo=vr;
+  try{R=new THREE.WebGLRenderer({antialias:true})}catch(e){$('erro').textContent='Este navegador não abriu o 3D. Tente no Chrome.';return}
+  const ouvir=()=>addEventListener('deviceorientation',e=>{if(e.alpha!=null)sensor=e});
+  const D=window.DeviceOrientationEvent;
+  if(D&&D.requestPermission)D.requestPermission().then(p=>{if(p=='granted')ouvir()}).catch(()=>{});else ouvir();
+  try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}
+  $('ini').style.display='none';document.body.appendChild(R.domElement);R.domElement.style.display='block';
+  R.setPixelRatio(Math.min(devicePixelRatio,2));
+  scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(75,1,.05,100);cam.rotation.order='YXZ';scene.add(cam);
+  sky=new THREE.Mesh(new THREE.SphereGeometry(50,48,32),new THREE.MeshBasicMaterial({side:THREE.BackSide}));scene.add(sky);ceu();
+  const mira=new THREE.Mesh(new THREE.RingGeometry(.008,.013,24),new THREE.MeshBasicMaterial({color:0xffd166,depthTest:false}));
+  mira.position.z=-1;mira.renderOrder=9;cam.add(mira);cam.mira=mira;
+  menu=new THREE.Group();scene.add(menu);
+  ['Relógio','Cronômetro','Dado'].forEach((n,k)=>botao(n,.6,.28,()=>abrir(n),menu,(k-1)*.64,-.45));
+  botao('Trocar cenário',.92,.28,()=>{if(!sky.visible){sky.visible=true;scene.background=null}else if(mapa==MAPAS.length-1&&fundo){sky.visible=false;scene.background=fundo;mapa=0;ceu()}else{mapa=(mapa+1)%MAPAS.length;ceu()}},menu,-.48,-.78);
+  const bj=botao('Jogar alvos',.92,.28,jogo,menu,.48,-.78);placar={up2:bj.up2};
+  botao('Centralizar menu',.92,.24,centrar,menu,0,-1.09);
+  menu.position.z=-2.4;
+  bola=new THREE.Mesh(new THREE.SphereGeometry(.18,24,16),new THREE.MeshBasicMaterial({color:0xff4d6d}));
+  bola.visible=false;bola.acao=()=>{placar.up2('Parar ('+(++pontos)+' pontos)');moverBola()};scene.add(bola);botoes.push(bola);
+  let px,py,mov=0;const el=R.domElement;
+  el.onpointerdown=e=>{arr=true;px=e.clientX;py=e.clientY;mov=0};
+  el.onpointermove=e=>{if(!arr)return;const dx=e.clientX-px,dy=e.clientY-py;yaw+=dx*.005;pitch=Math.max(-1.4,Math.min(1.4,pitch+dy*.005));mov+=Math.abs(dx)+Math.abs(dy);px=e.clientX;py=e.clientY};
+  el.onpointerup=()=>{arr=false;if(mov<8&&alvo)alvo.acao()};
+  el.onpointercancel=()=>arr=false;
+  addEventListener('resize',medir);camera();medir();R.setAnimationLoop(quadro);
+}
+function medir(){R.setSize(innerWidth,innerHeight)}
+function centrar(){
+  const d=new THREE.Vector3();cam.getWorldDirection(d);
+  base=Math.atan2(-d.x,-d.z);menu.rotation.y=base;
+  menu.position.set(-Math.sin(base)*2.4,0,-Math.cos(base)*2.4);
+}
+const q0=new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2),qs=new THREE.Quaternion(),qy=new THREE.Quaternion(),eu=new THREE.Euler(),Z=new THREE.Vector3(0,0,1),Y=new THREE.Vector3(0,1,0);
+function quadro(t){
+  if(sensor){
+    const r=Math.PI/180,o=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*r;
+    eu.set(sensor.beta*r,sensor.alpha*r,-sensor.gamma*r,'YXZ');
+    cam.quaternion.setFromEuler(eu).multiply(q0).multiply(qs.setFromAxisAngle(Z,-o));
+    cam.quaternion.premultiply(qy.setFromAxisAngle(Y,yaw));
+  }else cam.rotation.set(pitch,yaw,0);
+  cam.aspect=innerWidth/(estereo?2:1)/innerHeight;cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  rastrear(cam.aspect);
+  const ponto=mao||{x:0,y:0},tg=Math.tan(cam.fov*Math.PI/360);
+  cam.mira.position.set(ponto.x*tg*cam.aspect,ponto.y*tg,-1);
+  ray.setFromCamera(ponto,cam);
+  const h=ray.intersectObjects(botoes.filter(b=>b.visible))[0],m=h?h.object:null;
+  if(m!==alvo){if(alvo)alvo.scale.setScalar(1);alvo=m;desde=t;feito=false}
+  cam.mira.scale.setScalar(mao?(pinca?.7:1.8):alvo&&!feito?1+(t-desde)/600:1);
+  if(alvo){alvo.scale.setScalar(1.08);if(mao&&mao.clicou){mao.clicou=false;alvo.acao()}if(!mao&&!feito&&t-desde>1100){feito=true;alvo.acao()}}
+  const W=innerWidth,H=innerHeight,n=estereo?2:1;
+  R.setScissorTest(true);
+  for(let k=0;k<n;k++){
+    R.setViewport(k*W/n,0,W/n,H);R.setScissor(k*W/n,0,W/n,H);
+    cam.aspect=W/n/H;cam.updateProjectionMatrix();
+    const dx=estereo?(k?.032:-.032):0;
+    cam.translateX(dx);R.render(scene,cam);cam.translateX(-dx);
+  }
+}
+$('vr').onclick=()=>iniciar(true);
+$('mono').onclick=()=>iniciar(false);
+</script>
+</body>
+</html>
