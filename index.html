@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Janela MR</title>
-<meta name="claude:search" content="App de realidade virtual para VR Box no navegador do celular. Tem cenários 360°, janelas flutuantes de relógio, cronômetro e dado, e um minijogo de alvos, tudo selecionado com o olhar.">
+<meta name="claude:search" content="App de realidade virtual para VR Box no navegador do celular. Tem cenários 360°, janelas flutuantes de relógio, cronômetro e dado, e um jogo da velha, tudo selecionado com o olhar.">
 <style>
 :root{color-scheme:light;--bg:#e8eef7;--fg:#14213d;--ac:#2546c9;--on:#fff}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14213d;--fg:#e8eef7;--ac:#ffd166;--on:#14213d}}
@@ -28,7 +28,7 @@ canvas{position:fixed;left:0;top:0;touch-action:none;display:none}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let R,scene,cam,sky,estereo=true,mapa=0,yaw=0,pitch=0,base=0,sensor=null,arr=null,alvo=null,desde=0,feito=false,pontos=0;
+let R,scene,cam,sky,estereo=true,mapa=0,yaw=0,pitch=0,base=0,sensor=null,arr=null,alvo=null,desde=0,feito=false;
 const botoes=[],janelas=[],ray=window.THREE?new THREE.Raycaster():null;
 
 function tela(w,h,desenha){
@@ -103,7 +103,7 @@ function abrir(tipo){
   alca(j,-.84);
   janelas[i]=j;scene.add(j);
 }
-let bola,video,fundo,maos,ultimo=-1,mao=null,pinca=false;
+let video,fundo,maos,ultimo=-1,mao=null,pinca=false;
 let maosVistas=[],novo=false,quando=0,hc,hg,ht,plano;
 function capsula(a,b,ra,rb){
   const n=Math.atan2(b[1]-a[1],b[0]-a[0])+Math.PI/2,c=Math.cos(n),d=Math.sin(n);
@@ -197,12 +197,8 @@ function rastrear(aspecto){
   mao=(mesma&&mesma.pinca?mesma:maosVistas.find(v=>v.pinca))||mesma||maosVistas[0]||null;
   pinca=!!mao&&mao.pinca;
 }
-function moverBola(){
-  const a=base+(Math.random()-.5)*1.6;
-  bola.position.set(-Math.sin(a)*2.8,.7+Math.random()*.6,-Math.cos(a)*2.8);
-}
 let lib=null,jg=null,placar;
-const JOGOS=[{id:'mat',nome:'Matemática',jogar:matematica},{id:'alvos',nome:'Alvos',jogar:alvos},{id:'cores',nome:'Poderes de cor',jogar:cores}];
+const JOGOS=[{id:'velha',nome:'Jogo da velha',jogar:velha}];
 function baixado(id){try{return localStorage.getItem('jogo-'+id)==='1'}catch(e){return false}}
 JOGOS.forEach(j=>j.p=baixado(j.id)?100:-1);
 const rotulo=j=>j.nome+(j.p<0?': Baixar':j.p<100?': '+j.p+'%':': Jogar');
@@ -217,49 +213,10 @@ function painel(titulo,base_y){
   const t=placa(titulo,1.5,.34);t.position.y=.4;g.add(t);g.titulo=t;
   alca(g,base_y);scene.add(g);return g;
 }
-let cor=null;
-function sair(){remover(jg);jg=null;bola.visible=false;if(cor){cam.remove(cor.g);cor=null}}
-const CORES={'8':['Vermelho',0xe5202a],'12':['Azul',0x1f4fd8],'16':['Amarelo',0xffd90f],'20':['Verde',0x1fa83c],
-'8,12':['Roxo',0x7b2fa0],'8,16':['Laranja',0xff7a00],'8,20':['Marrom',0x7a4a22],'12,16':['Verde',0x1fa83c],'12,20':['Verde-água',0x0f8f8f],'16,20':['Verde-limão',0x9bd61f]};
-const ALVOS=['8','12','16','20','8,12','8,16','12,16','16,20'];
-function cores(){
-  jg=painel('',-.12);botao('Sair do jogo',1.5,.22,sair,jg,0,.1,'#a4243b');
-  const g=new THREE.Group();cam.add(g);
-  const bolinha=raio=>{const m=new THREE.Mesh(new THREE.SphereGeometry(raio,20,14),new THREE.MeshBasicMaterial({depthTest:false,transparent:true,opacity:.92}));m.renderOrder=10;g.add(m);return m};
-  cor={g,alvo:bolinha(.075),poder:[0,1,2,3].map(()=>bolinha(1)),pontos:0,chave:'',desde:0};
-  cor.alvo.material.opacity=.55;novoAlvo();
-}
-function novoAlvo(){
-  let k;do{k=ALVOS[Math.random()*ALVOS.length|0]}while(k===cor.chave);
-  cor.chave=k;cor.desde=0;cor.alvo.material.color.setHex(CORES[k][1]);
-  cor.alvo.position.set((Math.random()-.5)*.8,(Math.random()-.5)*.6,-1);
-  jg.titulo.up2('Faça '+CORES[k][0]+' | '+cor.pontos+' pontos');
-}
-function poderes(t,tg,aspecto){
-  if(!cor)return;
-  cor.poder.forEach(m=>m.visible=false);
-  if(!mao){cor.desde=0;return}
-  const P=mao.p.map(q=>new THREE.Vector3(q.x*tg*aspecto,q.y*tg,-1)),tam=P[0].distanceTo(P[9]);
-  let grupos=[];
-  [8,12,16,20].forEach(d=>{
-    const perto=grupos.filter(G=>G.some(e=>P[d].distanceTo(P[e])<tam*.24));
-    grupos=grupos.filter(G=>!perto.includes(G));grupos.push([].concat(...perto,d));
-  });
-  let tocou=false;
-  grupos.forEach((G,i)=>{
-    G.sort((a,b)=>a-b);
-    const m=cor.poder[i],c=CORES[G.join()]||['Marrom escuro',0x3d2414];
-    m.visible=true;m.material.color.setHex(c[1]);m.position.set(0,0,0);
-    G.forEach(d=>m.position.add(P[d]));m.position.divideScalar(G.length);
-    m.scale.setScalar(tam*(G.length>1?.22:.11));
-    if(c[0]===CORES[cor.chave][0]&&m.position.distanceTo(cor.alvo.position)<.075+tam*.12)tocou=true;
-  });
-  if(!tocou){cor.desde=0;return}
-  if(!cor.desde)cor.desde=t;else if(t-cor.desde>300){cor.pontos++;novoAlvo()}
-}
+function sair(){remover(jg);jg=null}
 function abrirJogos(){
   if(lib){remover(lib);lib=null;return}
-  sair();lib=painel('Jogos',-1.04);
+  sair();lib=painel('Jogos',-.54);
   JOGOS.forEach((j,n)=>{
     j.botao=botao(rotulo(j),1.5,.26,()=>{
       if(j.p===100){remover(lib);lib=null;j.jogar();return}
@@ -271,36 +228,36 @@ function abrirJogos(){
       },200);
     },lib,0,.04-n*.3);
   });
-  botao('Fechar jogos',1.5,.2,()=>{remover(lib);lib=null},lib,0,-.83,'#a4243b');
+  botao('Fechar jogos',1.5,.2,()=>{remover(lib);lib=null},lib,0,-.28,'#a4243b');
 }
-function alvos(){
-  pontos=0;jg=painel('Pontos: 0',-.12);placar=jg.titulo;
-  botao('Sair do jogo',1.5,.22,sair,jg,0,.1,'#a4243b');
-  bola.visible=true;moverBola();
-}
-function matematica(){
-  let certos=0,certa,opcoes=[];
-  jg=painel('',-.66);
-  const conta=placa('',1.5,.34,'#000');conta.position.y=.04;jg.add(conta);
-  const sorte=n=>1+Math.floor(Math.random()*n);
-  function nova(){
-    let a=sorte(10),b=sorte(10);const op=['+','-','×'][sorte(3)-1];
-    if(op=='-'&&b>a)[a,b]=[b,a];
-    certa=op=='+'?a+b:op=='-'?a-b:a*b;
-    conta.up2(a+' '+op+' '+b+' = ?');
-    const v=[certa];while(v.length<3){const x=Math.max(0,certa+sorte(11)-6);if(!v.includes(x))v.push(x)}
-    v.sort(()=>Math.random()-.5);
-    opcoes.forEach((o,i)=>{o.valor=v[i];o.up2(String(v[i]))});
+function velha(){
+  jg=painel('',-1.34);jg.position.y=1;
+  const casas=[],LINHAS=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  let tab,fim,vez,partida=0;
+  const ganhou=m=>LINHAS.some(l=>l.every(i=>tab[i]===m));
+  const marcar=(i,m)=>{tab[i]=m;casas[i].up2(m)};
+  function acabou(){
+    const txt=ganhou('X')?'Você venceu!':ganhou('O')?'O celular venceu':tab.every(v=>v)?'Deu velha':'';
+    if(txt){fim=true;jg.titulo.up2(txt)}return fim;
   }
-  [-.51,0,.51].forEach(x=>{
-    const o=botao('',.47,.26,()=>{
-      const ok=o.valor===certa;if(ok)certos++;
-      jg.titulo.up2((ok?'Acertou! ':'Errou, era '+certa+'. ')+'Pontos: '+certos);nova();
-    },jg,x,-.3);
-    opcoes.push(o);
-  });
-  botao('Sair do jogo',1.5,.2,sair,jg,0,-.51,'#a4243b');
-  jg.titulo.up2('Pontos: 0');nova();
+  function celular(){
+    const livres=[0,1,2,3,4,5,6,7,8].filter(i=>!tab[i]);
+    const fecha=m=>livres.find(i=>{tab[i]=m;const g=ganhou(m);tab[i]='';return g});
+    let i=fecha('O');if(i===undefined)i=fecha('X');
+    if(i===undefined)i=!tab[4]?4:livres[Math.random()*livres.length|0];
+    marcar(i,'O');
+    if(!acabou()){vez=true;jg.titulo.up2('Sua vez (X)')}
+  }
+  function nova(){partida++;tab=Array(9).fill('');fim=false;vez=true;casas.forEach(c=>c.up2(''));jg.titulo.up2('Sua vez (X)')}
+  for(let n=0;n<9;n++)casas.push(botao('',.46,.3,()=>{
+    if(fim||!vez||tab[n])return;
+    marcar(n,'X');if(acabou())return;
+    vez=false;jg.titulo.up2('Celular pensando');
+    const atual=partida;setTimeout(()=>{if(atual===partida)celular()},500);
+  },jg,(n%3-1)*.5,.04-(n/3|0)*.34));
+  botao('Jogar de novo',1.46,.22,nova,jg,0,-.93);
+  botao('Sair do jogo',1.46,.2,sair,jg,0,-1.16,'#a4243b');
+  nova();
 }
 let menu;
 function iniciar(vr){
@@ -324,8 +281,6 @@ function iniciar(vr){
   botao('Centralizar menu',.92,.24,centrar,menu,0,-1.09);
   alca(menu,-1.38);
   menu.position.z=-2.4;
-  bola=new THREE.Mesh(new THREE.SphereGeometry(.18,24,16),new THREE.MeshBasicMaterial({color:0xff4d6d}));
-  bola.visible=false;bola.acao=()=>{placar.up2('Pontos: '+(++pontos));moverBola()};scene.add(bola);botoes.push(bola);
   let px,py,mov=0;const el=R.domElement;
   el.onpointerdown=e=>{arr=true;px=e.clientX;py=e.clientY;mov=0};
   el.onpointermove=e=>{if(!arr)return;const dx=e.clientX-px,dy=e.clientY-py;yaw+=dx*.005;pitch=Math.max(-1.4,Math.min(1.4,pitch+dy*.005));mov+=Math.abs(dx)+Math.abs(dy);px=e.clientX;py=e.clientY};
@@ -353,7 +308,6 @@ function quadro(t){
   rastrear(cam.aspect);
   const ponto=mao||{x:0,y:0},tg=Math.tan(cam.fov*Math.PI/360);
   esqueleto(tg,cam.aspect);
-  poderes(t,tg,cam.aspect);
   miniCamera(tg,cam.aspect);
   cam.mira.position.set(ponto.x*tg*cam.aspect,ponto.y*tg,-1);
   ray.setFromCamera(ponto,cam);
