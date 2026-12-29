@@ -73,12 +73,14 @@ function ceu(){
   if(sky.material.map)sky.material.map.dispose();
   sky.material.map=s.t;sky.material.needsUpdate=true;
 }
-let pego=null;
-function alca(g,y){const h=botao('Arrastar',.8,.22,()=>{},g,0,y,'#1b7f5c');h.arrasta=g}
+let pego=null,soltou=0;
+function alca(g,y){const h=botao('Arrastar',1,.28,()=>{},g,0,y,'#1b7f5c');h.arrasta=g}
 function tamanho(){const a=mao.p[0],b=mao.p[9];return Math.hypot((a.x-b.x)*cam.aspect,a.y-b.y)||.1}
-function pegar(h){const g=h.arrasta;pego={g,y:h.position.y,d:g.position.length(),tam:tamanho()}}
+function pegar(h){const g=h.arrasta;pego={g,h,y:h.position.y,d:g.position.length(),tam:tamanho()};h.up2('Feche a mão')}
 function arrastar(){
-  if(!mao||!pinca){pego=null;return}
+  if(!mao)return;
+  if(mao.punho){pego.h.up2('Arrastar');pego=null;soltou=performance.now();return}
+  if(!mao.indicador)return;
   const d=Math.max(1.3,Math.min(6,pego.d*pego.tam/tamanho()));
   pego.g.position.copy(ray.ray.direction).multiplyScalar(d);
   pego.g.lookAt(0,0,0);pego.g.translateY(-pego.y);
@@ -159,6 +161,18 @@ function ajustar(ms){
   maos.setOptions({numHands:q.maos}).catch(()=>{});
   video.srcObject.getVideoTracks()[0].applyConstraints({width:q.cam,height:q.cam*.75}).catch(()=>{});
 }
+let mini=null;
+function miniCamera(tg,aspecto){
+  if(!video||!video.videoWidth)return;
+  if(!mini){
+    const t=new THREE.VideoTexture(video);t.minFilter=THREE.LinearFilter;t.generateMipmaps=false;
+    mini=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:false}));
+    mini.renderOrder=11;cam.add(mini);
+  }
+  mini.visible=sky.visible;
+  const w=Math.min(.45,tg*aspecto*.65),h=w*video.videoHeight/video.videoWidth;
+  mini.scale.set(w,h,1);mini.position.set(tg*aspecto*.8-w/2,-tg*.82+h/2,-1);
+}
 function rastrear(aspecto){
   if(!video||!video.videoWidth)return;
   const va=video.videoWidth/video.videoHeight,sx=Math.min(1,aspecto/va),sy=Math.min(1,va/aspecto);
@@ -176,6 +190,8 @@ function rastrear(aspecto){
     const d=(i,j)=>Math.hypot((v.p[i].x-v.p[j].x)*aspecto,v.p[i].y-v.p[j].y);
     const antes=!!a&&a.pinca;
     v.pinca=d(4,8)/d(0,9)<(antes?.5:.3);v.clicou=v.pinca&&!antes;
+    const esticado=i=>d(i,0)>d(i-2,0)*1.1;
+    v.indicador=esticado(8);v.punho=[8,12,16,20].every(i=>!esticado(i));
     v.x=v.p[8].x;v.y=v.p[8].y;return v;
   });
   const mesma=principal&&maosVistas.find(v=>longe(v,principal)<.4);
@@ -339,13 +355,15 @@ function quadro(t){
   const ponto=mao||{x:0,y:0},tg=Math.tan(cam.fov*Math.PI/360);
   esqueleto(tg,cam.aspect);
   poderes(t,tg,cam.aspect);
+  miniCamera(tg,cam.aspect);
   cam.mira.position.set(ponto.x*tg*cam.aspect,ponto.y*tg,-1);
   ray.setFromCamera(ponto,cam);
   if(pego)arrastar();
   const h=pego?null:ray.intersectObjects(botoes.filter(b=>b.visible))[0],m=h?h.object:null;
   if(m!==alvo){if(alvo)alvo.scale.setScalar(1);alvo=m;desde=t;feito=false}
   cam.mira.scale.setScalar(mao?(pinca?.7:1.8):alvo&&!feito?1+(t-desde)/600:1);
-  if(alvo){alvo.scale.setScalar(1.08);if(mao&&mao.clicou){mao.clicou=false;if(alvo.arrasta)pegar(alvo);else alvo.acao()}if(!mao&&!feito&&t-desde>1100){feito=true;alvo.acao()}}
+  if(alvo){alvo.scale.setScalar(1.08);if(mao&&mao.clicou){mao.clicou=false;if(!alvo.arrasta)alvo.acao()}
+    if(alvo.arrasta&&mao&&mao.indicador&&t-desde>300&&performance.now()-soltou>1500)pegar(alvo);if(!mao&&!feito&&t-desde>1100){feito=true;alvo.acao()}}
   const W=innerWidth,H=innerHeight,n=estereo?2:1;
   R.setScissorTest(true);
   for(let k=0;k<n;k++){
