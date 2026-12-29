@@ -111,8 +111,7 @@ function capsula(a,b,ra,rb){
   hg.beginPath();hg.moveTo(a[0]+c*ra,a[1]+d*ra);hg.lineTo(b[0]+c*rb,b[1]+d*rb);hg.lineTo(b[0]-c*rb,b[1]-d*rb);hg.lineTo(a[0]-c*ra,a[1]-d*ra);hg.fill();
 }
 function silhueta(P,u,extra){
-  const w=P[0],m=P[9];let dx=w[0]-m[0],dy=w[1]-m[1];const n=Math.hypot(dx,dy)||1;dx/=n;dy=dy/n+1;const k=Math.hypot(dx,dy)||1;
-  capsula(w,[w[0]+dx/k*u*5,w[1]+dy/k*u*5],u*.34+extra,u*.55+extra);
+  const w=P[0];capsula(w,w,u*.3+extra,u*.3+extra);
   hg.beginPath();[0,1,2,5,9,13,17].forEach(i=>hg.lineTo(P[i][0],P[i][1]));hg.closePath();hg.fill();
   hg.lineJoin='round';hg.lineWidth=u*.25+extra*2;hg.strokeStyle=hg.fillStyle;hg.stroke();
   [1,5,9,13,17].forEach(b=>{for(let i=b;i<b+3;i++){const q=j=>(b==1?[.25,.19,.15,.11]:[.18,.145,.12,.095])[j]*u+extra;capsula(P[i],P[i+1],q(i-b),q(i-b+1))}capsula(w,P[b],u*.2+extra,u*.17+extra)});
