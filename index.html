@@ -6,23 +6,39 @@
 <title>Janela MR</title>
 <meta name="claude:search" content="App de realidade virtual para VR Box no navegador do celular. Tem cenários 360°, janelas flutuantes de relógio, cronômetro e dado, e um jogo da velha, tudo selecionado com o olhar.">
 <style>
-:root{color-scheme:light;--bg:#e8eef7;--fg:#14213d;--ac:#2546c9;--on:#fff}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14213d;--fg:#e8eef7;--ac:#ffd166;--on:#14213d}}
+:root{color-scheme:dark}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,sans-serif}
-#ini{max-width:30rem;margin:auto;padding:calc(2rem + env(safe-area-inset-top)) 1.5rem}
-h1{font-size:2.4rem;margin:0 0 .5rem}
-button{font:inherit;font-weight:700;background:var(--ac);color:var(--on);border:0;border-radius:2rem;padding:.8rem 1.6rem;width:100%;margin-top:.6rem}
+html,body{margin:0;min-height:100%;background:#02030f;color:#fff;font:16px/1.45 system-ui,sans-serif}
+body{background:linear-gradient(#02030f,#1b1f4a) fixed}
+#ini{max-width:34rem;margin:auto;padding:calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom))}
+.painel,h1,button{border:2px solid rgba(255,255,255,.75);background-image:linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,0) 50%,rgba(0,0,0,.35));text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.painel{background:#101a33;border-radius:1.6rem;padding:.8rem}
+h1{font-size:1.9rem;text-align:center;margin:0 0 .8rem;padding:.4rem;border-radius:1rem;background-color:#3a2a7a}
+.botoes{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
+button{font:inherit;font-weight:700;color:#fff;border-radius:1.3rem;padding:1rem .5rem;display:flex;flex-direction:column;align-items:center;gap:.5rem;cursor:pointer}
+button svg{width:3.2rem;height:3.2rem;fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+button:active{transform:scale(1.08)}
+button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+#vr{background-color:#2563eb}
+#mono{background-color:#0d9488}
+.painel p{margin:.8rem .3rem 0}
+#erro{color:#ff8fa0;font-weight:700}
+#erro:empty{display:none}
 canvas{position:fixed;left:0;top:0;touch-action:none;display:none}
 </style>
 </head>
 <body>
 <main id="ini">
+<div class="painel">
 <h1>Janela MR</h1>
-<p>Vire o celular na horizontal, toque em começar e encaixe no VR Box. Permita a câmera. Aponte com o indicador e junte o polegar nele (pinça) para clicar. Sem a mão na câmera, olhe para o botão por 1 segundo.</p>
-<button id="vr">Começar no VR Box</button>
-<button id="mono">Testar em tela única</button>
+<div class="botoes">
+<button id="vr"><svg viewBox="40 131 432 251" aria-hidden="true" style="width:5.5rem;stroke:none;fill:#fff"><path fill-rule="evenodd" d="M57 131H455Q472 131 472 148V364Q472 381 455 381H316Q308 381 306 373L293 325C283 296 271 288 257 288S231 296 221 325L209 373Q207 381 198 381H57Q40 381 40 364V148Q40 131 57 131ZM115 256a44.500 44.500 0 1 0 89 0a44.500 44.500 0 1 0-89 0ZM308 256a44.500 44.500 0 1 0 89 0a44.500 44.500 0 1 0-89 0Z"/></svg>Começar no VR Box</button>
+<button id="mono"><svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M-22-36L38 0-22 36Z" style="fill:#fff"/></svg>Testar em tela única</button>
+</div>
+<p>Vire o celular na horizontal, toque em começar e encaixe no VR Box. Permita a câmera.</p>
+<p>Aponte com o indicador e junte o polegar nele (pinça) para clicar. Sem a mão na câmera, olhe para o botão por 1 segundo.</p>
 <p id="erro"></p>
+</div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
