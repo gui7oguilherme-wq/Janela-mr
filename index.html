@@ -172,7 +172,7 @@ function esqueleto(tg,aspecto){
   if(!plano){
     hc=document.createElement('canvas');hc.width=hc.height=256;hg=hc.getContext('2d');
     ht=new THREE.CanvasTexture(hc);ht.minFilter=THREE.LinearFilter;ht.generateMipmaps=false;
-    plano=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:ht,transparent:true,opacity:.8,depthTest:false,depthWrite:false}));
+    plano=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:ht,transparent:true,opacity:.95,depthTest:false,depthWrite:false}));
     plano.position.z=-1;plano.renderOrder=8;cam.add(plano);
   }
   plano.visible=maosVistas.length>0;plano.scale.set(2*tg*aspecto,2*tg,1);
@@ -181,6 +181,7 @@ function esqueleto(tg,aspecto){
   hg.clearRect(0,0,256,H);
   maosVistas.forEach(v=>{
     const P=v.p.map(q=>[(q.x+1)*128,(1-q.y)*H/2]),u=Math.hypot(P[9][0]-P[0][0],P[9][1]-P[0][1]);
+    if(luvas){luva(hg,(P[5][0]+P[17][0])/2,(P[5][1]+P[17][1])/2,u*.6);return}
     hg.fillStyle='#3a4556';silhueta(P,u,0);
   });
   ht.needsUpdate=true;
@@ -209,7 +210,7 @@ function ajustar(ms){
   if(n===nivel)return;
   nivel=n;const q=NIVEIS[n];
   R.setPixelRatio(Math.min(devicePixelRatio,q.px));medir();
-  maos.setOptions({numHands:q.maos}).catch(()=>{});
+  maos.setOptions({numHands:luvas?2:q.maos}).catch(()=>{});
   video.srcObject.getVideoTracks()[0].applyConstraints({width:q.cam,height:q.cam*.75}).catch(()=>{});
 }
 let mini=null;
@@ -288,10 +289,33 @@ function rastrear(aspecto){
   pinca=!!mao&&mao.pinca;
 }
 let lib=null,jg=null,placar;
-const JOGOS=[{id:'velha',nome:'Jogo da velha',jogar:velha}];
+const JOGOS=[{id:'velha',nome:'Jogo da velha',jogar:velha},{id:'box',nome:'Box MR',jogar:box}];
 function baixado(id){try{return localStorage.getItem('jogo-'+id)==='1'}catch(e){return false}}
 JOGOS.forEach(j=>j.p=baixado(j.id)?100:-1);
-const rotulo=j=>j.nome+(j.p<0?': Baixar':j.p<100?': '+j.p+'%':': Jogar');
+let luta=null,luvas=false;
+function luva(g,x,y,r,cor='#e11d48'){
+  g.fillStyle=cor;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.beginPath();g.arc(x-r*.8,y+r*.3,r*.45,0,7);g.fill();
+  g.fillRect(x-r*.6,y+r*.6,r*1.2,r*.8);g.fillStyle='#fff';g.fillRect(x-r*.65,y+r*1.15,r*1.3,r*.3);
+}
+function cartao(j,pai,x,y){
+  const s=tela(256,288,g=>{
+    g.fillStyle='#101a33';g.fillRect(0,0,256,288);
+    if(j.id==='velha'){
+      g.fillStyle='#3a2a7a';g.fillRect(0,0,256,170);g.lineWidth=8;g.lineCap='round';g.strokeStyle='#fff';g.beginPath();
+      [103,153].forEach(a=>{g.moveTo(a,15);g.lineTo(a,155);g.moveTo(58,a-43);g.lineTo(198,a-43)});g.stroke();
+      g.strokeStyle='#ff5d73';g.beginPath();g.moveTo(65,22);g.lineTo(91,48);g.moveTo(91,22);g.lineTo(65,48);g.stroke();
+      g.strokeStyle='#5ee6c5';g.beginPath();g.arc(128,85,16,0,7);g.stroke();
+    }else{
+      g.fillStyle='#1b1f4a';g.fillRect(0,0,256,170);g.fillStyle='#ffd166';[35,75,115].forEach(a=>g.fillRect(0,a,256,6));
+      luva(g,82,80,36);luva(g,180,80,36,'#2563eb');
+    }
+    g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.font='bold 28px system-ui';g.fillText(j.nome,128,196,244);
+    g.fillStyle=j.p===100?'#16a34a':'#2563eb';g.fillRect(16,222,224,52);g.fillStyle='#fff';
+    g.fillText(j.p<0?'⤓ Baixar':j.p<100?j.p+'%':'▶ Jogar',128,249);
+  });
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(.72,.81),new THREE.MeshBasicMaterial({map:s.t}));
+  m.up2=s.up;m.position.set(x,y,.01);pai.add(m);botoes.push(m);return m;
+}
 function remover(g){
   if(!g)return;scene.remove(g);
   g.children.forEach(c=>{const i=botoes.indexOf(c);if(i>=0)botoes.splice(i,1)});
@@ -303,23 +327,80 @@ function painel(titulo,base_y){
   const t=placa(titulo,1.5,.34);t.position.y=.4;g.add(t);g.titulo=t;
   alca(g,base_y);scene.add(g);return g;
 }
-function sair(){remover(jg);jg=null}
+function sair(){
+  remover(jg);jg=null;
+  if(luvas){luta=null;luvas=false;if(maos)maos.setOptions({numHands:NIVEIS[nivel].maos}).catch(()=>{})}
+}
 function abrirJogos(){
   if(lib){remover(lib);lib=null;return}
   fecharAjustes();
-  sair();lib=painel('Jogos',-.54);
+  sair();lib=painel('Jogos',-.96);
   JOGOS.forEach((j,n)=>{
-    j.botao=botao(rotulo(j),1.5,.26,()=>{
+    j.botao=cartao(j,lib,n*.76-.38,-.21);
+    j.botao.acao=()=>{
       if(j.p===100){remover(lib);lib=null;j.jogar();return}
       if(j.p>=0)return;
-      j.p=0;j.botao.up2(rotulo(j));
+      j.p=0;j.botao.up2();
       const t=setInterval(()=>{
-        j.p+=10;j.botao.up2(rotulo(j));
+        j.p+=10;j.botao.up2();
         if(j.p>=100){clearInterval(t);try{localStorage.setItem('jogo-'+j.id,'1')}catch(e){}}
       },200);
-    },lib,0,.04-n*.3);
+    };
   });
-  botao('Fechar jogos',1.5,.2,()=>{remover(lib);lib=null},lib,0,-.28,'#a4243b');
+  botao('Fechar jogos',1.5,.2,()=>{remover(lib);lib=null},lib,0,-.74,'#a4243b');
+}
+function box(){
+  jg=painel('',-1.62);jg.position.y=.5;luvas=true;
+  if(maos)maos.setOptions({numHands:2}).catch(()=>{});
+  const rival=new THREE.Group();jg.add(rival);
+  const bola=(r,cor,x,y,z,sy=1)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),new THREE.MeshBasicMaterial({color:cor}));m.position.set(x,y,z);m.scale.y=sy;rival.add(m);return m};
+  const cabeca=bola(.2,0xd99a6c,0,-.1,0),tronco=bola(.27,0xc68658,0,-.55,0,1.3);
+  bola(.23,0x2563eb,0,-.93,0,.7);
+  [-.07,.07].forEach(x=>bola(.025,0x111111,x,-.07,.2));
+  bola(.14,0x2a1a12,0,.05,-.02,.6);
+  const maoE=bola(.14,0x2563eb,-.38,-.4,.2),maoD=bola(.14,0x2563eb,.38,-.4,.2);
+  let vida,meu,fim,ataque,bateu,recuo;
+  const placar=txt=>jg.titulo.up2(txt||'Você '+meu+'  x  '+vida+' Rival');
+  const nova=()=>{vida=meu=100;fim=false;ataque=performance.now()+3000;bateu=recuo=0;rival.rotation.x=0;placar()};
+  function soco(){
+    const t=performance.now();if(fim||t-bateu<450)return;
+    bateu=t;recuo=t+200;vida=Math.max(0,vida-10);
+    if(!vida){fim=true;rival.rotation.x=-1.1;placar('Você venceu!')}else placar();
+  }
+  const socar=botao('Socar',.72,.22,soco,jg,-.39,-1.18,'#d97706');
+  botao('Lutar de novo',.72,.22,nova,jg,.39,-1.18);
+  botao('Sair do jogo',1.5,.2,sair,jg,0,-1.41,'#a4243b');
+  const antes=[],v=new THREE.Vector3();
+  const naTela=o=>o.getWorldPosition(v).project(cam);
+  luta=t=>{
+    if(alvo===socar&&feito&&t-desde>1600){desde=t;feito=false}
+    if(novo){
+      jg.updateMatrixWorld(true);
+      maosVistas.forEach((m,i)=>{
+        const x=m.p[9].x,y=m.p[9].y,tam=Math.hypot((m.p[0].x-x)*cam.aspect,m.p[0].y-y),a=antes[i];
+        const forte=a&&(tam>a.tam*1.1||Math.hypot(x-a.x,y-a.y)>.18);
+        if(forte&&[cabeca,tronco].some(o=>{const p=naTela(o);return p.z<1&&Math.hypot((p.x-x)*cam.aspect,p.y-y)<.4}))soco();
+        antes[i]={x,y,tam};
+      });
+    }
+    rival.position.z=t<recuo?-.18:0;
+    if(fim)return;
+    rival.position.x=Math.sin(t/700)*.16;
+    const falta=ataque-t,d=falta<900;
+    maoD.position.set(.38,d?-.05:-.4,falta<200?.75:.2);
+    maoD.material.color.set(d?0xffd166:0x2563eb);
+    if(falta<0){
+      jg.updateMatrixWorld(true);
+      const esquivou=Math.abs(naTela(cabeca).x)>.55;
+      const defendeu=maosVistas.some(m=>m.p[9].y>-.2&&Math.abs(m.p[9].x)<.6);
+      ataque=t+2200+Math.random()*1500;
+      if(esquivou)placar('Desviou!');else if(defendeu)placar('Defendeu!');else{
+        meu=Math.max(0,meu-10);
+        if(!meu){fim=true;placar('Nocaute! Você perdeu')}else placar();
+      }
+    }
+  };
+  nova();
 }
 function velha(){
   jg=painel('',-1.34);jg.position.y=1;
@@ -400,6 +481,7 @@ function quadro(t){
   const ponto=comCtl?ctl:mao||{x:0,y:0},tg=Math.tan(cam.fov*Math.PI/360);
   esqueleto(tg,cam.aspect);
   miniCamera(tg,cam.aspect);
+  if(luta)luta(t);
   cam.mira.position.set(ponto.x*tg*cam.aspect,ponto.y*tg,-1);
   ray.setFromCamera(ponto,cam);
   if(pego)arrastar();
