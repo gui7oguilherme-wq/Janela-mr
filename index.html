@@ -126,12 +126,7 @@ function esqueleto(tg,aspecto){
   hg.clearRect(0,0,512,H);
   maosVistas.forEach(v=>{
     const P=v.p.map(q=>[(q.x+1)*256,(1-q.y)*H/2]),u=Math.hypot(P[9][0]-P[0][0],P[9][1]-P[0][1]);
-    hg.fillStyle='#dbe8f5';silhueta(P,u,3);
     hg.fillStyle='#3a4556';silhueta(P,u,0);
-    const x=(P[4][0]+P[8][0])/2,y=(P[4][1]+P[8][1])/2,fx=x+(256-x)*.7,fy=y-H*.55;
-    const g=hg.createLinearGradient(x,y,fx,fy);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.4,'#fff');g.addColorStop(1,'rgba(255,255,255,0)');
-    hg.strokeStyle=g;hg.lineWidth=4;hg.lineCap='round';hg.beginPath();hg.moveTo(x,y);hg.lineTo(fx,fy);hg.stroke();
-    hg.fillStyle='#fff';hg.beginPath();hg.arc(x,y,v.pinca?5:9,0,7);hg.fill();
   });
   ht.needsUpdate=true;
 }
