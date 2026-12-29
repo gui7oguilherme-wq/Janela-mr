@@ -38,14 +38,49 @@ function tela(w,h,desenha){
   const up=(...a)=>{g.clearRect(0,0,w,h);desenha(g,...a);t.needsUpdate=true};
   up();return{t,up};
 }
+const ICONES=[['Relógio','relogio'],['Cronômetro','crono'],['Dado','dado'],['cenário','foto'],['Jogos','controle'],['Centralizar','alvo'],['Fechar','x'],['Sair','x'],['Arrastar','mover'],['Feche a mão','punho'],['de novo','voltar'],['Iniciar','play'],['Baixar','baixar'],[': Jogar','play'],['Jogar','dado']];
+function icone(g,tipo,x,y,r){
+  g.save();g.translate(x,y);g.scale(r/50,r/50);g.strokeStyle=g.fillStyle='#fff';g.lineWidth=9;g.lineCap=g.lineJoin='round';
+  const L=(...p)=>{g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()};
+  const C=(cx,cy,raio,cheio)=>{g.beginPath();g.arc(cx,cy,raio,0,7);cheio?g.fill():g.stroke()};
+  if(tipo=='relogio'){C(0,0,42);L(0,-24,0,0,18,10)}
+  if(tipo=='crono'){C(0,6,38);L(0,6,0,-16);L(-12,-46,12,-46);L(0,-46,0,-32)}
+  if(tipo=='dado'){g.strokeRect(-38,-38,76,76);[[-18,-18],[0,0],[18,18],[18,-18],[-18,18]].forEach(p=>C(p[0],p[1],7,1))}
+  if(tipo=='foto'){g.strokeRect(-46,-34,92,68);L(-40,26,-12,-4,6,14,20,2,40,26);C(22,-14,8,1)}
+  if(tipo=='controle'){g.beginPath();g.moveTo(-28,-22);g.lineTo(28,-22);g.bezierCurveTo(52,-20,58,38,38,34);g.lineTo(18,14);g.lineTo(-18,14);g.lineTo(-38,34);g.bezierCurveTo(-58,38,-52,-20,-28,-22);g.stroke();L(-30,-4,-14,-4);L(-22,-12,-22,4);C(24,-4,6,1)}
+  if(tipo=='alvo'){C(0,0,28);C(0,0,7,1);L(0,-46,0,-28);L(0,46,0,28);L(-46,0,-28,0);L(46,0,28,0)}
+  if(tipo=='x'){L(-28,-28,28,28);L(28,-28,-28,28)}
+  if(tipo=='mover'){L(-44,0,44,0);L(0,-44,0,44);L(-32,-12,-44,0,-32,12);L(32,-12,44,0,32,12);L(-12,-32,0,-44,12,-32);L(-12,32,0,44,12,32)}
+  if(tipo=='punho'){g.strokeRect(-30,-20,60,50);[-15,0,15].forEach(a=>L(a,-20,a,0));L(-30,8,8,8)}
+  if(tipo=='voltar'){g.beginPath();g.arc(0,0,34,-.6,4.6);g.stroke();L(8,-46,30,-20,-2,-12)}
+  if(tipo=='play'){g.beginPath();g.moveTo(-22,-36);g.lineTo(38,0);g.lineTo(-22,36);g.closePath();g.fill()}
+  if(tipo=='baixar'){L(0,-42,0,14);L(-22,-8,0,16,22,-8);L(-38,22,-38,40,38,40,38,22)}
+  g.restore();
+}
 function placa(txt,w,h,cor='#14213d'){
   const s=tela(256,Math.round(256*h/w),(g,v=txt)=>{
     g.setTransform(.5,0,0,.5,0,0);
-    g.fillStyle=cor;g.fillRect(0,0,512,512);
-    g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';
-    g.font='bold 64px system-ui';g.fillText(v,256,g.canvas.height,480);
+    const H=g.canvas.height*2,R=Math.min(46,H*.3);
+    const caixa=(x,y,l,a,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+l,y,x+l,y+a,r);g.arcTo(x+l,y+a,x,y+a,r);g.arcTo(x,y+a,x,y,r);g.arcTo(x,y,x+l,y,r);g.closePath()};
+    caixa(4,4,504,H-8,R);g.fillStyle=cor;g.fill();
+    const d=g.createLinearGradient(0,0,0,H);d.addColorStop(0,'rgba(255,255,255,.35)');d.addColorStop(.5,'rgba(255,255,255,0)');d.addColorStop(1,'rgba(0,0,0,.35)');
+    g.fillStyle=d;g.fill();g.lineWidth=7;g.strokeStyle='rgba(255,255,255,.75)';g.stroke();
+    if(v==='X'||v==='O'){
+      const r=H*.28;g.lineWidth=r*.4;g.lineCap='round';g.strokeStyle=v==='X'?'#ff5d73':'#5ee6c5';g.beginPath();
+      if(v==='O')g.arc(256,H/2,r,0,7);else{g.moveTo(256-r,H/2-r);g.lineTo(256+r,H/2+r);g.moveTo(256+r,H/2-r);g.lineTo(256-r,H/2+r)}
+      g.stroke();return;
+    }
+    const achou=ICONES.find(p=>v.includes(p[0])),pct=v.match(/: (\d+)%/),alto=H>220;
+    let x=256,y=H/2,larg=470;
+    if(achou){
+      const t=achou[1],r=alto?H*.22:Math.min(H*.3,48);
+      if(alto){icone(g,t,256,H*.36,r);y=H*.76}else{const m=Math.max(62,H*.5);icone(g,t,m,H/2,r);x=(m+r+500)/2;larg=480-m-r}
+    }
+    g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.shadowColor='rgba(0,0,0,.5)';g.shadowOffsetY=2;
+    g.font='bold '+Math.min(58,H*.55)+'px system-ui';g.fillText(v,x,y,larg);
+    if(pct){g.fillStyle='#5ee6c5';g.fillRect(30,H-22,452*pct[1]/100,10)}
   });
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:s.t}));
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:s.t,transparent:true}));
   m.up2=s.up;return m;
 }
 function botao(txt,w,h,acao,pai,x,y,cor){
